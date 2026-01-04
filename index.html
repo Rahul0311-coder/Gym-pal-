@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Gym Pal</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<style>
+body{
+  background:#0b0b0b;
+  color:white;
+  font-family:-apple-system;
+  padding:12px;
+}
+h2{margin-bottom:6px}
+.card{
+  background:#171717;
+  padding:12px;
+  border-radius:14px;
+  margin-top:12px;
+}
+button,input{
+  width:100%;
+  padding:12px;
+  margin-top:8px;
+  border:none;
+  border-radius:12px;
+  font-size:15px;
+}
+button{
+  background:#ff5a1f;
+  color:white;
+  font-weight:bold;
+}
+.set{
+  display:flex;
+  justify-content:space-between;
+  padding:6px 0;
+  border-bottom:1px solid #2a2a2a;
+}
+.set:last-child{border-bottom:none}
+.small{color:#aaa;font-size:13px}
+.pr{color:#ffd60a}
+</style>
+</head>
+
+<body>
+
+<h2>🏋️ Gym Pal</h2>
+
+<input id="day" placeholder="Workout Day (Monday – Push)">
+<button onclick="start()">Start Workout</button>
+
+<div id="app"></div>
+
+<script>
+let workout={day:"",muscles:[]};
+let startX=0,startY=0,pressTimer=null,currentEl=null;
+
+function start(){
+  workout.day=day.value;
+  render();
+}
+
+function addMuscle(){
+  const m=prompt("Target Muscle (Chest / Shoulder / Back)");
+  if(!m)return;
+  workout.muscles.push({name:m,exercises:[]});
+  render();
+}
+
+function addExercise(mi){
+  const e=prompt("Exercise name");
+  if(!e)return;
+  workout.muscles[mi].exercises.push({name:e,sets:[]});
+  render();
+}
+
+function addSet(mi,ei){
+  const w=+prompt("Weight (kg)");
+  const r=+prompt("Reps");
+  if(!w||!r)return;
+
+  saveHistory(workout.muscles[mi].exercises[ei].name,w,r);
+
+  workout.muscles[mi].exercises[ei].sets.push({w,r,pr:false});
+  render();
+}
+
+/* ---------- PR LOGIC ---------- */
+function saveHistory(ex,w,r){
+  let h=JSON.parse(localStorage.getItem("history")||"{}");
+  if(!h[ex])h[ex]=[];
+  h[ex].push({w,r,date:Date.now()});
+  localStorage.setItem("history",JSON.stringify(h));
+}
+
+function getPR(ex){
+  let h=JSON.parse(localStorage.getItem("history")||"{}")[ex]||[];
+  if(h.length===0)return "";
+  let b=h.reduce((a,c)=>c.w>a.w||(c.w==a.w&&c.r>a.r)?c:a,h[0]);
+  return `PR ${b.w}kg × ${b.r}`;
+}
+
+/* ---------- GESTURES ---------- */
+function touchStart(e,mi,ei,si){
+  startX=e.touches[0].clientX;
+  startY=e.touches[0].clientY;
+  currentEl=e.currentTarget;
+
+  pressTimer=setTimeout(()=>{
+    duplicateSet(mi,ei,si);
+  },600);
+}
+
+function touchMove(e){
+  const x=e.touches[0].clientX-startX;
+  const y=e.touches[0].clientY-startY;
+
+  if(Math.abs(x)>10||Math.abs(y)>10)clearTimeout(pressTimer);
+
+  if(y<-40) currentEl.style.opacity=0.6;
+}
+
+function touchEnd(mi,ei,si){
+  clearTimeout(pressTimer);
+  currentEl.style.opacity=1;
+
+  const yDiff=startY-event.changedTouches[0].clientY;
+  if(yDiff>50) togglePR(mi,ei,si);
+
+  currentEl=null;
+}
+
+function duplicateSet(mi,ei,si){
+  const sets=workout.muscles[mi].exercises[ei].sets;
+  sets.splice(si+1,0,{...sets[si]});
+  render();
+}
+
+function togglePR(mi,ei,si){
+  const s=workout.muscles[mi].exercises[ei].sets[si];
+  s.pr=!s.pr;
+  render();
+}
+
+/* ---------- UI ---------- */
+function render(){
+  app.innerHTML=`
+    <div class="card">
+      <b>${workout.day}</b>
+      <button onclick="addMuscle()">+ Add Muscle</button>
+    </div>
+
+    ${workout.muscles.map((m,mi)=>`
+      <div class="card">
+        <b>${m.name}</b>
+        <button onclick="addExercise(${mi})">+ Add Exercise</button>
+
+        ${m.exercises.map((e,ei)=>`
+          <div class="card">
+            <b>${e.name}</b>
+            <div class="small">${getPR(e.name)}</div>
+            <button onclick="addSet(${mi},${ei})">+ Add Set</button>
+
+            ${e.sets.map((s,si)=>`
+              <div class="set"
+                ontouchstart="touchStart(event,${mi},${ei},${si})"
+                ontouchmove="touchMove(event)"
+                ontouchend="touchEnd(${mi},${ei},${si})">
+                <span>Set ${si+1}</span>
+                <span>${s.w}kg × ${s.r} ${s.pr?"⭐":""}</span>
+              </div>
+            `).join("")}
+          </div>
+        `).join("")}
+      </div>
+    `).join("")}
+  `;
+}
+</script>
+
+</body>
+</html>
